@@ -1,10 +1,10 @@
 <template>
     <Layout>
-        <AppPacman/>
+        <AppPacMan/>
     </Layout>
 </template>
 
 <script lang="ts" setup>
 import Layout from '@/layouts/Cardboard.vue'
-import AppPacman from '@/components/AppPacman.vue'
+import AppPacMan from '@/components/AppPacMan.vue'
 </script>

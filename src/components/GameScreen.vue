@@ -1,212 +1,158 @@
 <template>
-    <div class="az-game-screen">
-        <div
-            class="az-game-screen__box"
-            :class="{
-                'az-game-screen__box--next': isWin,
-                'az-game-screen__box--game-over': levelLost
-            }"
-        >
-            <template v-if="!isWin && !levelLost">
-                <div class="az-game-screen__heading">
-                    Vue.js Pac-Man
-                </div>
+	<section class="az-screen">
+		<div class="az-screen__content">
+			<div v-if="gameHeadline" class="az-screen__heading">
+				{{ gameHeadline }}
+			</div>
 
-                <div class="az-game-screen__subtitle">
-                    This is a classic arcade maze game where you guide a hungry pac-man through winding corridors, escaping ghosts to clear each level.
-                </div>
-            </template>
+			<div v-if="hasAnyActions" class="az-screen__actions">
+				<button
+					v-if="buttonPlayGame"
+					class="az-screen__button az-screen__button--mint"
+					@click="emit('play-game')"
+				>
+					Play game
+				</button>
 
-            <template v-else-if="isWin">
-                <div class="az-game-screen__heading">
-                    Level {{ level + 1 }}
-                </div>
+				<button
+					v-if="buttonBackToGame"
+					class="az-screen__button az-screen__button--mint"
+					@click="emit('back-to-game')"
+				>
+					Back to game
+				</button>
 
-                <div class="az-game-screen__subtitle">
-                    Ready for the next challenge?
-                </div>
-            </template>
+				<button
+					v-if="buttonHighScores"
+					class="az-screen__button az-screen__button--rose"
+					@click="emit('show-high-scores')"
+				>
+					High scores
+				</button>
 
-            <template v-else>
-                <div class="az-game-screen__heading">
-                    Your score
-                </div>
+				<button
+					v-if="buttonHowToPlay"
+					class="az-screen__button az-screen__button--navy"
+					@click="emit('show-how-to-play')"
+				>
+					How to play
+				</button>
+			</div>
+		</div>
 
-                <div class="az-game-screen__subtitle">
-                    {{ score }}
-                </div>
-            </template>
+		<GameScreenAuthor />
 
-            <div class="az-game-screen__action">
-                <button
-                    :class="buttonClass"
-                    @click="handleClick"
-                >
-                    {{ buttonText }}
-                </button>
-            </div>
-        </div>
-    </div>
+		<slot name="illustrations" />
+
+		<slot />
+	</section>
 </template>
 
 <script lang="ts" setup>
 import { computed } from 'vue'
 
+import GameScreenAuthor from '@/components/GameScreenAuthor.vue'
+
 const props = defineProps<{
-    score: number
-    level: number
-    levelLost: boolean
-    isWin: boolean
-    buttonText: string
+	buttonBackToGame?: boolean
+	buttonHighScores?: boolean
+	buttonHowToPlay?: boolean
+	buttonPlayGame?: boolean
+	gameHeadline: string
 }>()
 
 const emit = defineEmits<{
-    (e: 'startGame'): void
-    (e: 'nextLevel'): void
+	(e: 'back-to-game'): void
+	(e: 'play-game'): void
+	(e: 'show-high-scores'): void
+	(e: 'show-how-to-play'): void
 }>()
 
-const buttonClass = computed(() =>
-    props.levelLost
-        ? 'az-game-screen__button az-game-screen__button--rose'
-        : 'az-game-screen__button az-game-screen__button--mint'
-)
-
-const handleClick = () => {
-    if (props.levelLost) {
-        emit('startGame')
-        return
-    }
-
-    if (props.isWin) {
-        emit('nextLevel')
-        return
-    }
-
-    emit('startGame')
-}
+const hasAnyActions = computed(() => {
+	return Boolean(
+		props.buttonBackToGame
+		|| props.buttonHighScores
+		|| props.buttonHowToPlay
+		|| props.buttonPlayGame
+	)
+})
 </script>
 
 <style lang="scss" scoped>
-.az-game-screen {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 100%;
-    height: 100%;
-    background: #AFAFA880;
+.az-screen {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	padding-top: 68px;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	background: $color-milk-200;
 
-    &__box {
-        position: relative;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 12px;
-        width: 480px;
-        height: 320px;
-        padding: 0 84px;
-        margin-top: 24px;
-        background: $color-milk-200;
-        box-shadow: 0 0 24px $color-grey-400;
-        border-radius: 24px;
+	&__content {
+		position: relative;
+		width: 100%;
+		padding: 0 48px 96px;
+		display: flex;
+		flex-direction: column;
+		flex-grow: 1;
+		align-items: center;
+		justify-content: center;
+		gap: 48px;
+	}
 
-        &:before,
-        &:after {
-            content: '';
-            position: absolute;
-            pointer-events: none;
-            background-repeat: no-repeat;
-            background-size: contain;
-        }
+	&__heading {
+		font-size: 64px;
+		font-weight: 700;
+		line-height: 1em;
+		color: $color-grey-300;
+		text-transform: uppercase;
+		text-align: center;
+	}
 
-        &:before {
-            bottom: 0;
-            left: -180px;
-            width: 241px;
-            height: 240px;
-            background-image: url('@/assets/mint.png');
-        }
+	&__actions {
+		width: 100%;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: 12px;
+	}
 
-        &:after {
-            bottom: 0;
-            right: -180px;
-            width: 241px;
-            height: 240px;
-            background-image: url('@/assets/rose.png');
-        }
+	&__button {
+		width: 320px;
+		padding: 20px 28px;
+		border-radius: 12px;
+		font-size: 18px;
+		font-weight: 500;
+		line-height: 1em;
+		text-transform: uppercase;
+		transition: 0.5s;
 
-        &--game-over {
-            &:before {
-                left: -130px;
-                width: 228px;
-                background-image: url('@/assets/pac-man.png');
-            }
+		&--mint {
+			background: $color-mint-400;
 
-            &:after {
-                background-image: url('@/assets/navy.png');
-            }
-        }
+			&:hover {
+				background: $color-mint-500;
+			}
+		}
 
-        &--game-over,
-        &--next {
-            .az-game-screen__heading {
-                text-transform: uppercase;
-            }
-        }
-    }
+		&--rose {
+			background: $color-rose-200;
 
-    &__heading {
-        font-size: 32px;
-        font-weight: 700;
-        line-height: 1;
-        color: $color-milk-500;
-        text-align: center;
-    }
+			&:hover {
+				background: $color-rose-300;
+			}
+		}
 
-    &__subtitle {
-        padding: 0 12px;
-        font-size: 13px;
-        font-weight: 200;
-        line-height: 1.25rem;
-        color: $color-grey-400;
-        text-align: center;
-    }
+		&--navy {
+			background: $color-navy-200;
 
-    &__action {
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        width: 100%;
-    }
-
-    &__button {
-        width: 100%;
-        padding: 16px;
-        border-radius: 12px;
-        font-size: 18px;
-        font-weight: 500;
-        text-transform: uppercase;
-        transition: 0.5s;
-
-        &--rose {
-            background: $color-rose-200;
-
-            &:hover {
-                background: $color-rose-300;
-            }
-        }
-
-        &--mint {
-            background: $color-mint-300;
-
-            &:hover {
-                background: $color-mint-400;
-            }
-        }
-    }
+			&:hover {
+				background: $color-navy-300;
+			}
+		}
+	}
 }
 </style>

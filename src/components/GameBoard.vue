@@ -3,49 +3,60 @@
         ref="gameBoardRef"
         class="az-board"
         tabindex="0"
-        @keydown="onKeySafe"
     >
-        <div
-            v-for="(cell, index) in flatCells"
-            :key="index"
-            class="az-board__cell"
-            :class="cell.type"
-        >
-            <div
-                v-if="cell.dot && !eatenDots[index]"
-                class="az-board__dot"
-            />
-            <div
-                v-if="cell.special === 'power' && !eatenDots[index]"
-                class="az-board__power-dot"
-            />
-        </div>
+        <GameTile
+            v-for="wall in game.walls.value"
+            :key="`wall-${wall.x}-${wall.y}`"
+            :tile="tile"
+            type="wall"
+            :x="wall.x"
+            :y="wall.y"
+        />
+
+        <GameTile
+            v-for="dot in game.dots.value"
+            :key="`dot-${dot.x}-${dot.y}`"
+            :tile="tile"
+            type="dot"
+            :x="dot.x"
+            :y="dot.y"
+        />
+
+        <GameTile
+            v-for="powerDot in game.powerDots.value"
+            :key="`power-dot-${powerDot.x}-${powerDot.y}`"
+            :tile="tile"
+            type="powerDot"
+            :x="powerDot.x"
+            :y="powerDot.y"
+        />
 
         <div
-            v-for="teleport in meta.teleports"
-            :key="teleport.id"
+            v-if="game.teleportRow.value !== null"
             class="az-board__teleport"
-            :style="getTeleportStyle(teleport)"
+            :style="getTeleportStyle('left')"
         />
 
-        <GameCharactersPacman
-            :x="pacman.x"
-            :y="pacman.y"
-            :direction="pacmanDir"
-            :paused="paused || gameOver"
-            :tileSize="tileSize"
+        <div
+            v-if="game.teleportRow.value !== null"
+            class="az-board__teleport"
+            :style="getTeleportStyle('right')"
         />
 
-        <GameCharactersGhost
-            v-for="ghost in ghosts"
+        <GameCharacterPacMan
+            :character="game.player.value"
+            :cols="game.cols.value"
+            :paused="props.paused"
+            :tile="tile"
+        />
+
+        <GameCharacterGhost
+            v-for="ghost in game.ghosts.value"
             :key="ghost.id"
-            :x="ghost.x"
-            :y="ghost.y"
-            :direction="ghost.dir"
-            :color="ghost.color"
-            :frightened="frightened"
-            :blink="frightenedBlink"
-            :tileSize="tileSize"
+            :ghost="ghost"
+            :is-frightened="game.isFrightened.value"
+            :is-frightened-blink="game.isFrightenedBlink.value"
+            :tile="tile"
         />
 
         <slot />
@@ -53,301 +64,172 @@
 </template>
 
 <script lang="ts" setup>
-import {
-    reactive,
-    computed,
-    ref,
-    watch,
-    watchEffect,
-    onMounted,
-    onUnmounted,
-    nextTick,
-} from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
+import type { CSSProperties } from 'vue'
 
-import GameCharactersPacman from '@/components/GameCharactersPacman.vue'
-import GameCharactersGhost from '@/components/GameCharactersGhost.vue'
-import { usePacmanMap } from '@/composables/usePacmanMap'
-import { usePacmanGhosts } from '@/composables/usePacmanGhosts'
-import { usePacmanMovement } from '@/composables/usePacmanMovement'
-import { usePacmanTeleports } from '@/composables/usePacmanTeleports'
-import { MAP_LIST } from '@/maps'
+import GameCharacterGhost from '@/components/GameCharacterGhost.vue'
+import GameCharacterPacMan from '@/components/GameCharacterPacMan.vue'
+import GameTile from '@/components/GameTile.vue'
+
+import { usePacManGame } from '@/composables/usePacManGame'
+
+import type { MapName } from '@/maps'
+import type { Lives } from '@/types/pacMan'
+
+type TeleportSide = 'left' | 'right'
 
 const props = defineProps<{
+    actionDelay: number
+    isFrozen: boolean
+    isLifeLost: boolean
+    lives: Lives
+    mapName: MapName
     paused: boolean
-    level: number
-    resetId: number
 }>()
 
 const emit = defineEmits<{
-    (e: 'score', value: number): void
-    (e: 'lostLife'): void
-    (e: 'levelComplete'): void
-    (e: 'togglePause'): void
+    (event: 'level-complete'): void
+    (event: 'life', value: Lives): void
+    (event: 'life-lost'): void
+    (event: 'lost'): void
+    (event: 'score', value: number): void
 }>()
+
+const teleportSize = 24
+const tile = 48
 
 const gameBoardRef = ref<HTMLDivElement | null>(null)
 
+const game = usePacManGame({
+    isFrozen: toRef(props, 'isFrozen'),
+    lives: toRef(props, 'lives'),
+    mapName: toRef(props, 'mapName'),
+    paused: toRef(props, 'paused')
+})
+
+let levelCompleteTimeout: ReturnType<typeof window.setTimeout> | null = null
+let previousScore = 0
+
+const clearLevelCompleteTimeout = () => {
+    if (levelCompleteTimeout === null) return
+
+    window.clearTimeout(levelCompleteTimeout)
+    levelCompleteTimeout = null
+}
+
 const focusBoard = async () => {
     await nextTick()
+
     gameBoardRef.value?.focus()
 }
 
-watch(() => props.paused, paused => {
-    if (!paused) focusBoard()
+const getTeleportStyle = (side: TeleportSide): CSSProperties => ({
+    height: `${tile}px`,
+    top: `${game.teleportRow.value! * tile}px`,
+    width: `${teleportSize}px`,
+    ...(side === 'left'
+        ? { left: `-${teleportSize}px` }
+        : { right: `-${teleportSize}px` })
 })
 
-watch(() => props.level, () => {
-    focusBoard()
-})
+const scheduleLevelComplete = () => {
+    clearLevelCompleteTimeout()
 
-const mapIndex = ref(0)
+    levelCompleteTimeout = window.setTimeout(() => {
+        levelCompleteTimeout = null
 
-const {
-    grid,
-    meta,
-    isWall,
-    isInside,
-    cols,
-    rows,
-    setMap,
-    tileSize,
-} = usePacmanMap(MAP_LIST[mapIndex.value].name)
+        if (!game.isLevelComplete.value) return
 
-const gameOver = ref(false)
-const eatenDots = ref<boolean[]>([])
-
-const pacman = reactive({
-    x: 0,
-    y: 0,
-    dir: { x: 1, y: 0 },
-})
-
-const resetPacman = () => {
-    if (!meta.value.pacmanStart) return
-    pacman.x = meta.value.pacmanStart.x
-    pacman.y = meta.value.pacmanStart.y
-    pacman.dir = { x: 1, y: 0 }
+        emit('level-complete')
+    }, props.actionDelay)
 }
 
-const {
-    ghosts,
-    frightened,
-    frightenedBlink,
-    moveGhosts,
-    resetGhosts,
-    startFrightened,
-} = usePacmanGhosts(
-    () => meta.value.ghostStarts,
-    pacman,
-    {
-        cols,
-        rows,
-        tileSize,
-        isWall,
-    }
+watch(
+    game.score,
+    score => {
+        const points = score - previousScore
+
+        previousScore = score
+
+        if (points <= 0) return
+
+        emit('score', points)
+    },
+    { immediate: true }
 )
 
-const { isTeleportRow } = usePacmanTeleports(
-    pacman,
-    () => meta.value.teleports[0]?.yTile
-)
-
-const {
-    pacmanDir,
-    step: movePacman,
-    onKey,
-} = usePacmanMovement(
-    pacman,
-    {
-        isWall,
-        isInside,
-        getTeleportRow: () => meta.value.teleports[0]?.yTile,
-        isPaused: () => props.paused || gameOver.value,
-        isGameOver: () => gameOver.value,
-        onTogglePause: () => emit('togglePause'),
-    }
-)
-
-const onKeySafe = (e: KeyboardEvent) => {
-    if (!isInside(pacman.x, pacman.y) && isTeleportRow.value) return
-    onKey(e)
-}
-
-const flatCells = computed(() => grid.value.flat())
-
-const getTeleportStyle = (teleport: any) => ({
-    top: `${teleport.yTile * tileSize}px`,
-    width: '24px',
-    height: '48px',
-    ...(teleport.side === 'left'
-        ? { left: '-24px' }
-        : { right: '-24px' }),
-})
-
-const checkLevelComplete = () => {
-    const completed = eatenDots.value.every((eaten, index) =>
-        eaten || (!flatCells.value[index].dot && !flatCells.value[index].special)
-    )
-
-    if (completed) {
-        gameOver.value = true
-        emit('levelComplete')
-    }
-}
-
-const collisionLock = ref(false)
-
-const checkGhostCollision = () => {
-    if (gameOver.value) return
-
-    ghosts.forEach(ghost => {
-        if (ghost.x !== pacman.x || ghost.y !== pacman.y) return
-
-        if (frightened.value) {
-            ghost.x = ghost.startX
-            ghost.y = ghost.startY
-            emit('score', 250)
-            return
-        }
-
-        if (collisionLock.value) return
-
-        collisionLock.value = true
-        emit('lostLife')
-        ghost.x = ghost.startX
-        ghost.y = ghost.startY
-
-        window.setTimeout(() => {
-            collisionLock.value = false
-        }, 300)
-    })
-}
-
-let loopId = 0
-
-const update = () => {
-    if (props.paused || gameOver.value) return
-
-    movePacman()
-    checkGhostCollision()
-
-    if (!isInside(pacman.x, pacman.y) && isTeleportRow.value) {
-        moveGhosts()
-        checkGhostCollision()
+watch(game.isLevelComplete, isLevelComplete => {
+    if (!isLevelComplete) {
+        clearLevelCompleteTimeout()
         return
     }
 
-    const index = pacman.y * cols + pacman.x
-    const cell = grid.value[pacman.y][pacman.x]
+    scheduleLevelComplete()
+})
 
-    if ((cell.dot || cell.special) && !eatenDots.value[index]) {
-        eatenDots.value[index] = true
+watch(game.lifeChange, lives => {
+    if (lives === null) return
 
-        if (cell.special === 'power') {
-            emit('score', 50)
-            startFrightened(6000)
-        } else {
-            emit('score', 10)
-        }
+    emit('life', lives)
 
-        checkLevelComplete()
+    if (lives.current <= 0) {
+        emit('lost')
+        return
     }
 
-    moveGhosts()
-    checkGhostCollision()
-}
-
-watchEffect(() => {
-    mapIndex.value = (props.level - 1) % MAP_LIST.length
-    setMap(MAP_LIST[mapIndex.value].name)
-    eatenDots.value = new Array(cols * rows).fill(false)
-    resetGhosts()
-    resetPacman()
-    gameOver.value = false
+    emit('life-lost')
 })
 
-watch(() => props.resetId, () => {
-    eatenDots.value = new Array(cols * rows).fill(false)
-    resetGhosts()
-    resetPacman()
-    gameOver.value = false
-})
+watch(
+    () => props.isLifeLost,
+    isLifeLost => {
+        if (isLifeLost) return
+
+        game.resumeAfterLifeLost()
+        focusBoard()
+    }
+)
+
+watch(
+    () => props.mapName,
+    () => {
+        focusBoard()
+    }
+)
+
+watch(
+    () => props.paused,
+    paused => {
+        if (!paused) focusBoard()
+    }
+)
 
 onMounted(() => {
     focusBoard()
-    loopId = window.setInterval(update, 260)
 })
 
 onUnmounted(() => {
-    clearInterval(loopId)
+    clearLevelCompleteTimeout()
 })
 </script>
 
 <style lang="scss" scoped>
 .az-board {
     position: relative;
-    width: calc(19 * 48px + 2 * 24px);
-    height: calc(11 * 48px + 2 * 24px);
-    background-color: #B1B1AA;
+    width: 960px;
+    height: 576px;
+    background-color: $color-milk-300;
     background-image:
-        repeating-linear-gradient(
-            45deg,
-            #AFAFA8 25%,
-            transparent 25%,
-            transparent 75%,
-            #AFAFA8 75%,
-            #AFAFA8
-        ),
-        repeating-linear-gradient(
-            45deg,
-            #AFAFA8 25%,
-            #B1B1AA 25%,
-            #B1B1AA 75%,
-            #AFAFA8 75%,
-            #AFAFA8
-        );
-    background-position: 0 0, 24px 24px;
-    background-size: 48px 48px;
+        repeating-linear-gradient(45deg, $color-milk-300 25%, transparent 25%, transparent 75%, $color-milk-300 75%, $color-milk-300),
+        repeating-linear-gradient(45deg, $color-milk-300 25%, #B3B3AC 25%, #B3B3AC 75%, $color-milk-300 75%, $color-milk-300);
+    background-position: 0 0, 48px 48px;
+    background-size: 96px 96px;
     border: 24px solid $color-milk-200;
     outline: none;
 
-    &__cell {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 48px;
-        height: 48px;
-        vertical-align: top;
-
-        &.wall {
-            background: $color-milk-200;
-            border: 24px solid;
-            border-color:
-                $color-milk-100
-                #0000000D
-                #00000026
-                #0000000D;
-            box-shadow: 0 0 1px 0 $color-milk-500;
-        }
-    }
-
-    &__dot {
-        width: 14px;
-        height: 14px;
-        background: $color-milk-200;
-        border-radius: 50%;
-    }
-
-    &__power-dot {
-        width: 20px;
-        height: 20px;
-        background: $color-milk-200;
-        border-radius: 50%;
-    }
-
     &__teleport {
         position: absolute;
-        background: $color-milk-300;
+        background: #B3B3AC;
     }
 }
 </style>
