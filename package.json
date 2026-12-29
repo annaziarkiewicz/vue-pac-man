@@ -1,28 +1,31 @@
 {
-  "name": "vue-pac-man",
-  "version": "1.0.0",
-  "private": true,
-  "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview",
-    "lint": "eslint . --ext .js,.ts,.vue"
-  },
-  "dependencies": {
-    "vue": "^3.4.0"
-  },
-  "devDependencies": {
-    "@eslint/js": "^9.39.2",
-    "@types/node": "^20.10.0",
-    "@typescript-eslint/eslint-plugin": "^8.50.0",
-    "@typescript-eslint/parser": "^8.50.0",
-    "@vitejs/plugin-vue": "^5.0.0",
-    "eslint": "^9.39.2",
-    "eslint-plugin-vue": "^10.6.2",
-    "globals": "^16.5.0",
-    "sass": "^1.70.0",
-    "typescript": "^5.3.0",
-    "vite": "^5.0.0",
-    "vue-eslint-parser": "^10.2.0"
-  }
+    "name": "vue-pac-man",
+    "version": "1.1.0",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "preview": "vite preview",
+        "lint": "eslint . --ext .js,.ts,.vue"
+    },
+    "dependencies": {
+        "vue": "3.5.48",
+        "vue-design-system": "github:annaziarkiewicz/vue-design-system#main"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@types/node": "^25.9.13",
+        "@typescript-eslint/eslint-plugin": "^8.78.0",
+        "@typescript-eslint/parser": "^8.78.0",
+        "@vitejs/plugin-vue": "^6.1.2",
+        "eslint": "^10.17.0",
+        "eslint-plugin-vue": "^10.14.0",
+        "globals": "^17.15.1",
+        "sass": "^1.109.0",
+        "typescript": "^6.0.3",
+        "vite": "^8.4.6",
+        "vue-eslint-parser": "^10.5.1",
+        "vue-tsc": "^3.4.5"
+    }
 }

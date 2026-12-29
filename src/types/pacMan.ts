@@ -1,15 +1,6 @@
-export type GameOverlay =
-	| null
-	| 'input'
-	| 'lifeLost'
-	| 'levelTransition'
+export type GameTransition = 'start' | 'levelComplete' | 'levelTransition' | 'lifeLost' | null
 
 export type GameScreen = 'game' | 'menu' | 'highScores' | 'howToPlay'
-
-export type Lives = {
-	current: number
-	max: number
-}
 
 export type Direction = 'up' | 'down' | 'left' | 'right'
 

@@ -89,7 +89,7 @@ const teleportCloneStyle = computed<CSSProperties>(() => {
         width: 100%;
         height: 50%;
         content: '';
-        background: $color-milk-200;
+        @include themes(background, $art: $color-milk-200, $dark: $color-sand-100);
     }
 
     &:before {
@@ -134,7 +134,7 @@ const teleportCloneStyle = computed<CSSProperties>(() => {
         z-index: 2;
         width: 6px;
         height: 6px;
-        background: $color-milk-300;
+        @include themes(background, $art: $color-milk-600, $dark: var(--board-base, #{$color-grey-500}));
         border-radius: 50%;
     }
 

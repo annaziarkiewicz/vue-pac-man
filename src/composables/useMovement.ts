@@ -1,11 +1,9 @@
-import { onMounted, onUnmounted, ref } from 'vue'
+import { ref } from 'vue'
 
 import type { Direction, MapSpawn, TilePosition } from '@/types/pacMan'
 
-export const usePacManMovement = (options: {
+export const useMovement = (options: {
     cols: number
-    isFrozen: () => boolean
-    isPaused: () => boolean
     isWall: (x: number, y: number) => boolean
     rows: number
     teleportRow: () => number | null
@@ -87,8 +85,6 @@ export const usePacManMovement = (options: {
     }
 
     const move = () => {
-        if (options.isFrozen() || options.isPaused()) return
-
         if (applyTeleport()) return
 
         const nextPosition = getNextPosition(direction.value)
@@ -97,27 +93,6 @@ export const usePacManMovement = (options: {
 
         pacMan.value = nextPosition
     }
-
-    const handleKey = (event: KeyboardEvent) => {
-        if (options.isFrozen() || options.isPaused()) return
-
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-            event.preventDefault()
-        }
-
-        if (event.key === 'ArrowUp') setDirection('up')
-        if (event.key === 'ArrowDown') setDirection('down')
-        if (event.key === 'ArrowLeft') setDirection('left')
-        if (event.key === 'ArrowRight') setDirection('right')
-    }
-
-    onMounted(() => {
-        window.addEventListener('keydown', handleKey)
-    })
-
-    onUnmounted(() => {
-        window.removeEventListener('keydown', handleKey)
-    })
 
     return {
         direction,

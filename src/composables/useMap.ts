@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 
 import type { Direction, MapSpawn, TilePosition } from '@/types/pacMan'
 
-export const usePacManMap = (initialMap: string[]) => {
+export const useMap = (initialMap: string[]) => {
     const mapData = ref(initialMap)
 
     const rows = computed(() => mapData.value.length)

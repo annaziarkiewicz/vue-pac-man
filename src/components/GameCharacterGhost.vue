@@ -105,18 +105,18 @@ const eyeOffset = computed(() => eyeOffsets[props.ghost.direction])
     }
 
     &__pupil {
-        fill: $color-grey-400;
+        fill: $color-grey-300;
     }
 
     &--pinky {
         .az-ghost__body {
-            fill: $color-rose-200;
+            fill: $color-rose-100;
         }
     }
 
     &--inky {
         .az-ghost__body {
-            fill: $color-navy-200;
+            fill: $color-navy-100;
         }
     }
 
@@ -147,7 +147,7 @@ const eyeOffset = computed(() => eyeOffsets[props.ghost.direction])
 
     50%,
     100% {
-        fill: $color-milk-100;
+        fill: $color-milk-200;
     }
 }
 </style>

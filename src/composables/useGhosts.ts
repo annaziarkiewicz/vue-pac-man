@@ -1,3 +1,4 @@
+import { useDelay } from 'vue-design-system'
 import { onUnmounted, ref } from 'vue'
 
 import type {
@@ -34,7 +35,7 @@ const oppositeDirections: Record<Direction, Direction> = {
     up: 'down'
 }
 
-export const usePacManGhosts = (
+export const useGhosts = (
     getGhostSpawns: () => TilePosition[],
     options: GhostsOptions
 ) => {
@@ -44,18 +45,27 @@ export const usePacManGhosts = (
 
     const lastMoveTimes = new Map<number, number>()
 
-    let frightenedBlinkTimeout: number | null = null
-    let frightenedTimeout: number | null = null
+    const blink = useDelay()
+    const fright = useDelay()
 
     const clearFrightenedTimeouts = () => {
-        if (frightenedBlinkTimeout !== null) {
-            window.clearTimeout(frightenedBlinkTimeout)
-            frightenedBlinkTimeout = null
+        blink.clearScheduledAction()
+        fright.clearScheduledAction()
+    }
+
+    let pausedAt: number | null = null
+
+    const setPaused = (paused: boolean) => {
+        if (paused) pausedAt = performance.now()
+        else if (pausedAt !== null) {
+            const pauseDuration = performance.now() - pausedAt
+            lastMoveTimes.forEach((time, id) => lastMoveTimes.set(id, time + pauseDuration))
+            pausedAt = null
         }
 
-        if (frightenedTimeout !== null) {
-            window.clearTimeout(frightenedTimeout)
-            frightenedTimeout = null
+        for (const timer of [blink, fright]) {
+            if (paused) timer.pauseScheduledAction()
+            else timer.resumeScheduledAction()
         }
     }
 
@@ -273,13 +283,11 @@ export const usePacManGhosts = (
         isFrightened.value = true
         isFrightenedBlink.value = false
 
-        frightenedBlinkTimeout = window.setTimeout(() => {
+        blink.schedule(() => {
             isFrightenedBlink.value = true
         }, Math.max(0, duration - frightenedBlinkDelay))
 
-        frightenedTimeout = window.setTimeout(() => {
-            frightenedBlinkTimeout = null
-            frightenedTimeout = null
+        fright.schedule(() => {
             isFrightened.value = false
             isFrightenedBlink.value = false
         }, duration)
@@ -296,6 +304,7 @@ export const usePacManGhosts = (
         isFrightenedBlink,
         move,
         resetGhost,
+        setPaused,
         startFrightened
     }
 }

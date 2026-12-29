@@ -1,53 +1,59 @@
 <template>
-    <div
-        ref="gameBoardRef"
-        class="az-board"
-        tabindex="0"
+    <Board
+        :aria-label="screenActive ? `${gameName} board` : undefined"
+        :cols="cols"
+        grid
+        :role="screenActive ? 'group' : undefined"
+        :rows="rows"
+        :style="{
+            clipPath: 'inset(0)',
+            gridTemplateColumns: `repeat(${cols}, 1fr)`,
+            gridTemplateRows: `repeat(${rows}, 1fr)`
+        }"
+        :tile-size="tileSize"
+        variant="dark"
     >
-        <GameTile
-            v-for="wall in game.walls.value"
-            :key="`wall-${wall.x}-${wall.y}`"
-            :tile="tile"
-            type="wall"
-            :x="wall.x"
-            :y="wall.y"
+        <TileWall
+            v-for="wall in walls"
+            :key="`${wall.x}-${wall.y}`"
+            :style="{ gridColumn: wall.x + 1, gridRow: wall.y + 1 }"
+            :tile-size="tileSize"
         />
 
-        <GameTile
+        <GameDot
             v-for="dot in game.dots.value"
             :key="`dot-${dot.x}-${dot.y}`"
-            :tile="tile"
-            type="dot"
+            :tile="tileSize"
             :x="dot.x"
             :y="dot.y"
         />
 
-        <GameTile
+        <GameDot
             v-for="powerDot in game.powerDots.value"
             :key="`power-dot-${powerDot.x}-${powerDot.y}`"
-            :tile="tile"
-            type="powerDot"
+            :tile="tileSize"
+            power
             :x="powerDot.x"
             :y="powerDot.y"
         />
 
         <div
             v-if="game.teleportRow.value !== null"
-            class="az-board__teleport"
+            class="az-teleport"
             :style="getTeleportStyle('left')"
         />
 
         <div
             v-if="game.teleportRow.value !== null"
-            class="az-board__teleport"
+            class="az-teleport"
             :style="getTeleportStyle('right')"
         />
 
         <GameCharacterPacMan
             :character="game.player.value"
             :cols="game.cols.value"
-            :paused="props.paused"
-            :tile="tile"
+            :paused="!game.canMove.value"
+            :tile="tileSize"
         />
 
         <GameCharacterGhost
@@ -55,181 +61,137 @@
             :key="ghost.id"
             :ghost="ghost"
             :is-frightened="game.isFrightened.value"
-            :is-frightened-blink="game.isFrightenedBlink.value"
-            :tile="tile"
+            :is-frightened-blink="game.canMove.value && game.isFrightenedBlink.value"
+            :tile="tileSize"
         />
 
-        <slot />
-    </div>
+        <Announcer :text="gameAnnouncement" />
+
+        <OverlayLostLifeAnimation v-if="transition === 'lifeLost' && !state.paused" />
+
+        <OverlayText v-if="overlayText" :text="overlayText" />
+
+        <OverlayInput
+            v-if="showInput"
+            heading="What's your name?"
+            placeholder="Type your name and hit enter"
+            @close="closeInput"
+            @submit="submitScore"
+        />
+    </Board>
 </template>
 
 <script lang="ts" setup>
-import { nextTick, onMounted, onUnmounted, ref, toRef, watch } from 'vue'
-import type { CSSProperties } from 'vue'
+import { computed, onMounted, onUnmounted, toRef } from 'vue'
+import { Announcer, Board, OverlayInput, OverlayLostLifeAnimation, OverlayText, TileWall, useGameEnd, useScores } from 'vue-design-system'
+
+import { useAnnouncements } from '@/composables/useAnnouncements'
+import { useGame } from '@/composables/useGame'
 
 import GameCharacterGhost from '@/components/GameCharacterGhost.vue'
-import GameCharacterPacMan from '@/components/GameCharacterPacMan.vue'
-import GameTile from '@/components/GameTile.vue'
+import GameCharacterPacMan from '@/components/GameCharacterPacman.vue'
+import GameDot from '@/components/GameDot.vue'
 
-import { usePacManGame } from '@/composables/usePacManGame'
-
-import type { MapName } from '@/maps'
-import type { Lives } from '@/types/pacMan'
-
-type TeleportSide = 'left' | 'right'
+import type { Direction, GameScreen } from '@/types/pacMan'
 
 const props = defineProps<{
-    actionDelay: number
-    isFrozen: boolean
-    isLifeLost: boolean
-    lives: Lives
-    mapName: MapName
-    paused: boolean
+    gameName: string
+    screenActive: boolean
+    storageKey: string
 }>()
 
 const emit = defineEmits<{
-    (event: 'level-complete'): void
-    (event: 'life', value: Lives): void
-    (event: 'life-lost'): void
-    (event: 'lost'): void
-    (event: 'score', value: number): void
+    navigate: [screen: GameScreen]
 }>()
 
-const teleportSize = 24
-const tile = 48
+const {
+    beginGameEnd,
+    closeInput,
+    isEnding,
+    resetGameEnd,
+    scoreSaved,
+    showInput,
+    showResultOverlay
+} = useGameEnd(screen => {
+    game.resetGame()
+    emit('navigate', screen)
+})
+const { addScore, isHighScore } = useScores(props.storageKey)
+const game = useGame(toRef(props, 'screenActive'), score => beginGameEnd(score > 0 && isHighScore(score)))
+const { cols, isActive, paused, rows, state, transition, walls } = game
+const { gameAnnouncement } = useAnnouncements(game, showInput, showResultOverlay)
 
-const gameBoardRef = ref<HTMLDivElement | null>(null)
-
-const game = usePacManGame({
-    isFrozen: toRef(props, 'isFrozen'),
-    lives: toRef(props, 'lives'),
-    mapName: toRef(props, 'mapName'),
-    paused: toRef(props, 'paused')
+const tileSize = 48
+const getTeleportStyle = (side: 'left' | 'right') => ({
+    top: `${(game.teleportRow.value ?? 0) * tileSize}px`,
+    height: `${tileSize}px`,
+    width: `${tileSize / 2}px`,
+    [side]: `-${tileSize / 2}px`
 })
 
-let levelCompleteTimeout: ReturnType<typeof window.setTimeout> | null = null
-let previousScore = 0
-
-const clearLevelCompleteTimeout = () => {
-    if (levelCompleteTimeout === null) return
-
-    window.clearTimeout(levelCompleteTimeout)
-    levelCompleteTimeout = null
+const directions: Partial<Record<string, Direction>> = {
+    ArrowDown: 'down',
+    ArrowLeft: 'left',
+    ArrowRight: 'right',
+    ArrowUp: 'up'
 }
 
-const focusBoard = async () => {
-    await nextTick()
+const resultOverlayText = computed(() => state.value.score ? `Score: ${state.value.score}` : 'GAME OVER')
+const overlayText = computed(() => {
+    if (showResultOverlay.value) return resultOverlayText.value
+    if (isEnding.value || !props.screenActive) return ''
+    if (state.value.paused) return 'PAUSED'
+    return transition.value === 'levelTransition' ? `LEVEL ${state.value.level}` : ''
+})
 
-    gameBoardRef.value?.focus()
+const startGame = () => {
+    resetGameEnd()
+    game.startGame()
 }
 
-const getTeleportStyle = (side: TeleportSide): CSSProperties => ({
-    height: `${tile}px`,
-    top: `${game.teleportRow.value! * tile}px`,
-    width: `${teleportSize}px`,
-    ...(side === 'left'
-        ? { left: `-${teleportSize}px` }
-        : { right: `-${teleportSize}px` })
-})
-
-const scheduleLevelComplete = () => {
-    clearLevelCompleteTimeout()
-
-    levelCompleteTimeout = window.setTimeout(() => {
-        levelCompleteTimeout = null
-
-        if (!game.isLevelComplete.value) return
-
-        emit('level-complete')
-    }, props.actionDelay)
+const resumeGame = () => {
+    paused.value = false
 }
 
-watch(
-    game.score,
-    score => {
-        const points = score - previousScore
+const togglePause = () => {
+    if (isActive.value && props.screenActive) paused.value = !paused.value
+}
 
-        previousScore = score
+const submitScore = (name: string) => {
+    if (!showInput.value) return
 
-        if (points <= 0) return
+    addScore({ name, score: state.value.score })
+    scoreSaved()
+}
 
-        emit('score', points)
-    },
-    { immediate: true }
-)
+const handleMovement = (event: KeyboardEvent) => {
+    if (!props.screenActive || !game.canMove.value || event.defaultPrevented) return
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
 
-watch(game.isLevelComplete, isLevelComplete => {
-    if (!isLevelComplete) {
-        clearLevelCompleteTimeout()
-        return
-    }
+    const direction = directions[event.key]
+    if (!direction) return
 
-    scheduleLevelComplete()
+    event.preventDefault()
+    game.setDirection(direction)
+}
+
+defineExpose({
+    hasStartedGame: isActive,
+    isEnding,
+    resumeGame,
+    showInput,
+    startGame,
+    state,
+    togglePause
 })
 
-watch(game.lifeChange, lives => {
-    if (lives === null) return
-
-    emit('life', lives)
-
-    if (lives.current <= 0) {
-        emit('lost')
-        return
-    }
-
-    emit('life-lost')
-})
-
-watch(
-    () => props.isLifeLost,
-    isLifeLost => {
-        if (isLifeLost) return
-
-        game.resumeAfterLifeLost()
-        focusBoard()
-    }
-)
-
-watch(
-    () => props.mapName,
-    () => {
-        focusBoard()
-    }
-)
-
-watch(
-    () => props.paused,
-    paused => {
-        if (!paused) focusBoard()
-    }
-)
-
-onMounted(() => {
-    focusBoard()
-})
-
-onUnmounted(() => {
-    clearLevelCompleteTimeout()
-})
+onMounted(() => window.addEventListener('keydown', handleMovement))
+onUnmounted(() => window.removeEventListener('keydown', handleMovement))
 </script>
 
 <style lang="scss" scoped>
-.az-board {
-    position: relative;
-    width: 960px;
-    height: 576px;
-    background-color: $color-milk-300;
-    background-image:
-        repeating-linear-gradient(45deg, $color-milk-300 25%, transparent 25%, transparent 75%, $color-milk-300 75%, $color-milk-300),
-        repeating-linear-gradient(45deg, $color-milk-300 25%, #B3B3AC 25%, #B3B3AC 75%, $color-milk-300 75%, $color-milk-300);
-    background-position: 0 0, 48px 48px;
-    background-size: 96px 96px;
-    border: 24px solid $color-milk-200;
-    outline: none;
-
-    &__teleport {
-        position: absolute;
-        background: #B3B3AC;
-    }
+.az-teleport {
+    position: absolute;
+    background: var(--board-base);
 }
 </style>
